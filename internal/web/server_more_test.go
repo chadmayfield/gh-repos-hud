@@ -166,7 +166,7 @@ func TestServeEndToEnd(t *testing.T) {
 			_ = resp.Body.Close()
 			if resp.StatusCode == 200 {
 				healthy = true
-				break
+				continue
 			}
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -177,7 +177,7 @@ func TestServeEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET /: %v", err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != 200 {
 			t.Fatalf("status = %d", resp.StatusCode)
 		}
@@ -192,7 +192,7 @@ func TestServeEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET state: %v", err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if ct := resp.Header.Get("Content-Type"); ct != "application/json" {
 			t.Errorf("content-type = %q", ct)
 		}
@@ -207,7 +207,7 @@ func TestServeEndToEnd(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GET asset: %v", err)
 		}
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 		if resp.StatusCode != 200 {
 			t.Fatalf("asset status = %d", resp.StatusCode)
 		}

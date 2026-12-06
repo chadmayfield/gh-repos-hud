@@ -23,9 +23,12 @@ copies the existing prebuilt binary instead of rebuilding. Confirm with
 ## Before opening a pull request
 
 - Target the `main` branch.
-- Make sure `make test lint` passes. CI runs `gofmt`, `go vet`, the tests, the
-  build, and `govulncheck` (advisory) and must be green; `make lint`
-  additionally runs `golangci-lint` locally.
+- Make sure `make test lint` passes. CI runs `gofmt`, `go vet`,
+  `golangci-lint`, the tests, the build, and `govulncheck` (advisory), and
+  must be green.
+- CI pins golangci-lint to the version in `.github/workflows/ci.yml`
+  (currently v2.15.0). `make lint` uses whatever `golangci-lint` you have
+  installed, so install the same version to get the same results.
 - Keep changes focused; describe the motivation in the PR.
 - Add or update tests for behavior changes (`httptest` fixtures for the
   GitHub client, table tests for derived model logic).

@@ -11,10 +11,10 @@ import (
 func ownersServer() *httptest.Server {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/user", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"login":"me"}`)
+		_, _ = io.WriteString(w, `{"login":"me"}`)
 	})
 	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[{"login":"o1"},{"login":"o2"}]`)
+		_, _ = io.WriteString(w, `[{"login":"o1"},{"login":"o2"}]`)
 	})
 	return httptest.NewServer(mux)
 }

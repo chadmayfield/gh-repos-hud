@@ -61,25 +61,37 @@ func renderText(w io.Writer, st *model.State) error {
 		if o.Billing.Known && (o.Billing.SecretProtectionCommitters > 0 || o.Billing.CodeSecurityCommitters > 0) {
 			label += fmt.Sprintf("  GHAS: secret=%d code=%d", o.Billing.SecretProtectionCommitters, o.Billing.CodeSecurityCommitters)
 		}
-		fmt.Fprintf(w, "\n%s\n", label)
-		fmt.Fprintln(tw, "  HEALTH\tREPO\tCI\tSHA\tTAG\tDEP(C/H/M/L)\tCODE\tSECRET\tUNDEP\tPR(bot/hum)")
+		if _, err := fmt.Fprintf(w, "\n%s\n", label); err != nil {
+			return err
+		}
+		if _, err := fmt.Fprintln(tw, "  HEALTH\tREPO\tCI\tSHA\tTAG\tDEP(C/H/M/L)\tCODE\tSECRET\tUNDEP\tPR(bot/hum)"); err != nil {
+			return err
+		}
 		for _, r := range o.Repos {
 			name := r.Name
 			if !r.Private {
 				name += " (pub)"
 			}
-			fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%d/%d/%d/%d\t%s\t%s\t%s\t%d/%d\n",
+			if _, err := fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%d/%d/%d/%d\t%s\t%s\t%s\t%d/%d\n",
 				r.StatusGlyph(), name, r.CI.Short(), r.ShortSHA, tagOrDash(r.LatestTag),
 				r.Dependabot.Critical, r.Dependabot.High, r.Dependabot.Moderate, r.Dependabot.Low,
 				r.CodeScan.Cell(r.CodeScanning), r.SecretScan.Cell(r.SecretScanning),
-				r.UndeployedLabel(), r.PRs.Bot, r.PRs.Human)
+				r.UndeployedLabel(), r.PRs.Bot, r.PRs.Human); err != nil {
+				return err
+			}
 		}
-		tw.Flush()
+		if err := tw.Flush(); err != nil {
+			return err
+		}
 	}
 	if len(st.Warnings) > 0 {
-		fmt.Fprintf(w, "\n%d warning(s):\n", len(st.Warnings))
+		if _, err := fmt.Fprintf(w, "\n%d warning(s):\n", len(st.Warnings)); err != nil {
+			return err
+		}
 		for _, wn := range st.Warnings {
-			fmt.Fprintf(w, "  %s/%s: %s\n", wn.Owner, wn.Feature, wn.Reason)
+			if _, err := fmt.Fprintf(w, "  %s/%s: %s\n", wn.Owner, wn.Feature, wn.Reason); err != nil {
+				return err
+			}
 		}
 	}
 	cache := ""
@@ -90,10 +102,10 @@ func renderText(w io.Writer, st *model.State) error {
 	if st.RateLimit.GraphQLCost > 0 {
 		cost = fmt.Sprintf(" (cost %d pts)", st.RateLimit.GraphQLCost)
 	}
-	fmt.Fprintf(w, "\nrate: REST %d/%d  GraphQL %d/%d%s%s\n",
+	_, err := fmt.Fprintf(w, "\nrate: REST %d/%d  GraphQL %d/%d%s%s\n",
 		st.RateLimit.RESTRemaining, st.RateLimit.RESTLimit,
 		st.RateLimit.GraphQLRemaining, st.RateLimit.GraphQLLimit, cost, cache)
-	return nil
+	return err
 }
 
 func tagOrDash(t string) string {

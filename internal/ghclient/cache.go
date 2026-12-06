@@ -47,7 +47,7 @@ func loadCache(ttl time.Duration) (*model.State, bool) {
 	if err != nil {
 		return nil, false
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }() // read-only; a close error loses nothing
 	var env cacheEnvelope
 	if err := gob.NewDecoder(f).Decode(&env); err != nil || env.Version != cacheVersion {
 		return nil, false
@@ -71,6 +71,8 @@ func saveCache(st *model.State) {
 	if err != nil {
 		return
 	}
-	defer f.Close()
+	// Best effort: if the encode or close fails, the file may be partial, and
+	// loadCache rejects it because the gob decode fails.
+	defer func() { _ = f.Close() }()
 	_ = gob.NewEncoder(f).Encode(cacheEnvelope{Version: cacheVersion, State: *st})
 }

@@ -13,13 +13,12 @@ var (
 	colBlue   = lipgloss.Color("4")
 	colGray   = lipgloss.Color("8")
 
-	styleHeader   = lipgloss.NewStyle().Bold(true).Foreground(colBlue)
-	styleOrg      = lipgloss.NewStyle().Bold(true).Underline(true)
-	styleFooter   = lipgloss.NewStyle().Foreground(colGray)
-	styleSelected = lipgloss.NewStyle().Reverse(true)
-	styleDim      = lipgloss.NewStyle().Foreground(colGray)
-	styleWarn     = lipgloss.NewStyle().Foreground(colYellow)
-	styleKey      = lipgloss.NewStyle().Bold(true)
+	styleHeader = lipgloss.NewStyle().Bold(true).Foreground(colBlue)
+	styleOrg    = lipgloss.NewStyle().Bold(true).Underline(true)
+	styleFooter = lipgloss.NewStyle().Foreground(colGray)
+	styleDim    = lipgloss.NewStyle().Foreground(colGray)
+	styleWarn   = lipgloss.NewStyle().Foreground(colYellow)
+	styleKey    = lipgloss.NewStyle().Bold(true)
 )
 
 // healthColor maps a rollup to a lipgloss color.
@@ -34,12 +33,6 @@ func healthColor(h model.Health) lipgloss.Color {
 	default:
 		return colGray
 	}
-}
-
-// glyph renders the colored ASCII health marker, padded to a fixed width so
-// columns stay aligned ([OK]/[!!] are 4 wide, [~]/[?] are 3).
-func glyph(h model.Health) string {
-	return lipgloss.NewStyle().Foreground(healthColor(h)).Render(pad(h.Glyph(), 4))
 }
 
 // repoGlyph renders the colored status marker for a repo: the health glyph, or

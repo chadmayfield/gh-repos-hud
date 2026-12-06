@@ -57,7 +57,7 @@ func Serve(ctx context.Context, client *ghclient.Client, opts ghclient.Options, 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", s.handleIndex)
 	mux.HandleFunc("/api/state.json", s.handleState)
-	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { fmt.Fprintln(w, "ok") })
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = fmt.Fprintln(w, "ok") })
 	// Embedded files live under "assets/" — re-root so /assets/app.css resolves.
 	assetSub, err := fs.Sub(assetsFS, "assets")
 	if err != nil {

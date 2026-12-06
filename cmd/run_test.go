@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -76,5 +77,46 @@ func TestResolveOptionsArchived(t *testing.T) {
 	opts, _, _ := resolveOptions(rootCmd)
 	if opts.ExcludeArchived {
 		t.Error("--archived should set ExcludeArchived=false")
+	}
+}
+
+// failOnce fails only write number n+1. Writes before and after it
+// succeed, so a skipped error check shows up as extra writes.
+type failOnce struct {
+	n, writes int
+}
+
+var errWrite = errors.New("write failed")
+
+func (f *failOnce) Write(p []byte) (int, error) {
+	f.writes++
+	if f.writes == f.n+1 {
+		return 0, errWrite
+	}
+	return len(p), nil
+}
+
+func TestRenderTextStopsAtFirstWriteError(t *testing.T) {
+	st := &model.State{
+		Owners:   []model.Owner{{Name: "acme", Repos: []model.Repo{{Name: "api", Private: true}}}},
+		Warnings: []model.Warning{{Owner: "acme", Feature: "billing", Reason: "no GHAS"}},
+	}
+	// Count the writes a successful render makes, then fail at each one.
+	ok := &failOnce{n: 1 << 30}
+	if err := renderText(ok, st); err != nil {
+		t.Fatal(err)
+	}
+	if ok.writes == 0 {
+		t.Fatal("renderText made no writes")
+	}
+	for n := 0; n < ok.writes; n++ {
+		w := &failOnce{n: n}
+		err := renderText(w, st)
+		if !errors.Is(err, errWrite) {
+			t.Errorf("write %d of %d failed, renderText returned %v, want errWrite", n+1, ok.writes, err)
+		}
+		if w.writes != n+1 {
+			t.Errorf("write %d of %d failed, renderText kept writing (%d writes), want it to stop", n+1, ok.writes, w.writes)
+		}
 	}
 }

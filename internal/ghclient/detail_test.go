@@ -11,13 +11,13 @@ import (
 func TestFetchRepoDetail(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/o/r/compare/aaa...bbb", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"ahead_by":3}`)
+		_, _ = io.WriteString(w, `{"ahead_by":3}`)
 	})
 	mux.HandleFunc("/repos/o/r/dependabot/alerts", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[{"html_url":"https://example/alert/1","security_advisory":{"severity":"high","summary":"bad dep"},"dependency":{"package":{"name":"left-pad"}}}]`)
+		_, _ = io.WriteString(w, `[{"html_url":"https://example/alert/1","security_advisory":{"severity":"high","summary":"bad dep"},"dependency":{"package":{"name":"left-pad"}}}]`)
 	})
 	mux.HandleFunc("/repos/o/r/pulls", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[{"number":7,"title":"fix things","html_url":"https://example/pull/7","draft":true}]`)
+		_, _ = io.WriteString(w, `[{"number":7,"title":"fix things","html_url":"https://example/pull/7","draft":true}]`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -49,10 +49,10 @@ func TestFetchRepoDetail(t *testing.T) {
 func TestFetchRepoDetailSameSHA(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/o/r/dependabot/alerts", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[]`)
+		_, _ = io.WriteString(w, `[]`)
 	})
 	mux.HandleFunc("/repos/o/r/pulls", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[]`)
+		_, _ = io.WriteString(w, `[]`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -69,10 +69,10 @@ func TestFetchRepoDetailSameSHA(t *testing.T) {
 func TestFetchRepoDetailEmptySHA(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/repos/o/r/dependabot/alerts", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[]`)
+		_, _ = io.WriteString(w, `[]`)
 	})
 	mux.HandleFunc("/repos/o/r/pulls", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[]`)
+		_, _ = io.WriteString(w, `[]`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
