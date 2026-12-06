@@ -23,7 +23,15 @@ gh repos-hud --demo   # synthetic dataset; needs no auth or network
 
 After changing source, use `make install` — a bare `gh extension install .`
 installs the *stale* prebuilt binary instead of recompiling. Confirm the build
-with `gh repos-hud --version` (it stamps the commit SHA).
+with `gh repos-hud version`, which prints the version, commit, and date.
+`--version` prints the version only.
+
+`make build` sets all three through ldflags, and the date is the build time.
+Builds without ldflags, including release assets, fill them from the Go build
+info when it has them. The version is the git tag on a clean tagged commit, or
+a Go pseudo-version otherwise. The commit comes from `vcs.revision`, and the
+date is the commit time from `vcs.time`, printed as "committed". Builds with
+no VCS info, such as `-buildvcs=false`, print `dev`, `none`, and `unknown`.
 
 ## Conventions (load-bearing)
 
