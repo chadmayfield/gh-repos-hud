@@ -1,6 +1,8 @@
 module github.com/chadmayfield/gh-repos-hud
 
-go 1.26.7
+go 1.26.10
+
+toolchain go1.27.4
 
 require (
 	github.com/charmbracelet/bubbletea v1.3.11
