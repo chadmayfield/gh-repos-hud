@@ -58,31 +58,31 @@ const userRepoGQL = `{"data":{"user":{"repositories":{"pageInfo":{"hasNextPage":
 
 func fixtureServer() *httptest.Server {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/user", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{"login":"me"}`) })
-	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `[{"login":"org1"}]`) })
+	mux.HandleFunc("/user", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"login":"me"}`) })
+	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `[{"login":"org1"}]`) })
 	mux.HandleFunc("/graphql", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), "user(login") {
-			io.WriteString(w, userRepoGQL)
+			_, _ = io.WriteString(w, userRepoGQL)
 			return
 		}
-		io.WriteString(w, orgRepoGQL)
+		_, _ = io.WriteString(w, orgRepoGQL)
 	})
 	// Per-repo scan probes: a 200 means enabled (count = page length), a 404
 	// means not enabled. code-scanning is on with one open alert; secret-
 	// scanning is off.
 	mux.HandleFunc("/repos/org1/repo1/code-scanning/alerts", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[{}]`) // one open alert -> ScanOn, count 1
+		_, _ = io.WriteString(w, `[{}]`) // one open alert -> ScanOn, count 1
 	})
 	mux.HandleFunc("/repos/org1/repo1/secret-scanning/alerts", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound) // not enabled -> ScanOff (not a warning)
-		io.WriteString(w, `{"message":"Secret scanning is disabled on this repository."}`)
+		_, _ = io.WriteString(w, `{"message":"Secret scanning is disabled on this repository."}`)
 	})
 	mux.HandleFunc("/orgs/org1/settings/billing/advanced-security", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"total_advanced_security_committers":0}`)
+		_, _ = io.WriteString(w, `{"total_advanced_security_committers":0}`)
 	})
 	mux.HandleFunc("/rate_limit", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"resources":{"core":{"remaining":4990,"limit":5000,"reset":0},"graphql":{"remaining":4998,"limit":5000,"reset":0}}}`)
+		_, _ = io.WriteString(w, `{"resources":{"core":{"remaining":4990,"limit":5000,"reset":0},"graphql":{"remaining":4998,"limit":5000,"reset":0}}}`)
 	})
 	return httptest.NewServer(mux)
 }

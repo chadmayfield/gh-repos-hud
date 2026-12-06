@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 
@@ -76,5 +77,40 @@ func TestResolveOptionsArchived(t *testing.T) {
 	opts, _, _ := resolveOptions(rootCmd)
 	if opts.ExcludeArchived {
 		t.Error("--archived should set ExcludeArchived=false")
+	}
+}
+
+// failAfter accepts n writes, then fails every write after that.
+type failAfter struct {
+	n, writes int
+}
+
+var errWrite = errors.New("write failed")
+
+func (f *failAfter) Write(p []byte) (int, error) {
+	f.writes++
+	if f.writes > f.n {
+		return 0, errWrite
+	}
+	return len(p), nil
+}
+
+func TestRenderTextReturnsWriteErrors(t *testing.T) {
+	st := &model.State{
+		Owners:   []model.Owner{{Name: "acme", Repos: []model.Repo{{Name: "api", Private: true}}}},
+		Warnings: []model.Warning{{Owner: "acme", Feature: "billing", Reason: "no GHAS"}},
+	}
+	// Count the writes a successful render makes, then fail at each one.
+	ok := &failAfter{n: 1 << 30}
+	if err := renderText(ok, st); err != nil {
+		t.Fatal(err)
+	}
+	if ok.writes == 0 {
+		t.Fatal("renderText made no writes")
+	}
+	for n := 0; n < ok.writes; n++ {
+		if err := renderText(&failAfter{n: n}, st); !errors.Is(err, errWrite) {
+			t.Errorf("write %d of %d failed, renderText returned %v, want errWrite", n+1, ok.writes, err)
+		}
 	}
 }

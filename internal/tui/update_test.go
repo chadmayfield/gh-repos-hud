@@ -367,7 +367,7 @@ func TestUpdateDetailLoadedMsg(t *testing.T) {
 func TestUpdateTickMsg(t *testing.T) {
 	// watch=false: tick is inert.
 	m := newRichModel()
-	m, cmd := send(t, m, tickMsg{})
+	_, cmd := send(t, m, tickMsg{})
 	if cmd != nil {
 		t.Fatal("tick with watch=false should return nil cmd")
 	}

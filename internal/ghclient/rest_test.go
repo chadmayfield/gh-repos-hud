@@ -16,10 +16,10 @@ func TestBilling(t *testing.T) {
 	// Both product queries hit the same path; differentiate on the query string.
 	mux.HandleFunc("/orgs/o1/settings/billing/advanced-security", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("advanced_security_product") == "secret_protection" {
-			io.WriteString(w, `{"total_advanced_security_committers":8}`)
+			_, _ = io.WriteString(w, `{"total_advanced_security_committers":8}`)
 			return
 		}
-		io.WriteString(w, `{"total_advanced_security_committers":5}`)
+		_, _ = io.WriteString(w, `{"total_advanced_security_committers":5}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -44,7 +44,7 @@ func TestBillingForbidden(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/orgs/o1/settings/billing/advanced-security", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusForbidden)
-		io.WriteString(w, `{"message":"forbidden"}`)
+		_, _ = io.WriteString(w, `{"message":"forbidden"}`)
 	})
 	srv := httptest.NewServer(mux)
 	defer srv.Close()
@@ -75,7 +75,7 @@ func TestRepoScanState(t *testing.T) {
 				if tt.status != http.StatusOK {
 					w.WriteHeader(tt.status)
 				}
-				io.WriteString(w, tt.body)
+				_, _ = io.WriteString(w, tt.body)
 			})
 			srv := httptest.NewServer(mux)
 			c := testClient(t, srv)

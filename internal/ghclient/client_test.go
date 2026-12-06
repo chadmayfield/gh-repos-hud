@@ -47,31 +47,31 @@ const orgRepoGQLMixed = `{"data":{"organization":{"repositories":{
 
 func mixedFixtureServer() *httptest.Server {
 	mux := http.NewServeMux()
-	mux.HandleFunc("/user", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `{"login":"me"}`) })
-	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) { io.WriteString(w, `[{"login":"org1"}]`) })
+	mux.HandleFunc("/user", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"login":"me"}`) })
+	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `[{"login":"org1"}]`) })
 	mux.HandleFunc("/graphql", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		if strings.Contains(string(body), "user(login") {
-			io.WriteString(w, userRepoGQL)
+			_, _ = io.WriteString(w, userRepoGQL)
 			return
 		}
-		io.WriteString(w, orgRepoGQLMixed)
+		_, _ = io.WriteString(w, orgRepoGQLMixed)
 	})
 	// Only the keeper repo should ever be probed (fork + archived are filtered
 	// out before the scan stage). Code-scanning: on with two alerts. Secret-
 	// scanning: 404 -> off.
 	mux.HandleFunc("/repos/org1/keeper/code-scanning/alerts", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `[{},{}]`)
+		_, _ = io.WriteString(w, `[{},{}]`)
 	})
 	mux.HandleFunc("/repos/org1/keeper/secret-scanning/alerts", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
-		io.WriteString(w, `{"message":"disabled"}`)
+		_, _ = io.WriteString(w, `{"message":"disabled"}`)
 	})
 	mux.HandleFunc("/orgs/org1/settings/billing/advanced-security", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"total_advanced_security_committers":0}`)
+		_, _ = io.WriteString(w, `{"total_advanced_security_committers":0}`)
 	})
 	mux.HandleFunc("/rate_limit", func(w http.ResponseWriter, _ *http.Request) {
-		io.WriteString(w, `{"resources":{"core":{"remaining":4990,"limit":5000,"reset":0},"graphql":{"remaining":4998,"limit":5000,"reset":0}}}`)
+		_, _ = io.WriteString(w, `{"resources":{"core":{"remaining":4990,"limit":5000,"reset":0},"graphql":{"remaining":4998,"limit":5000,"reset":0}}}`)
 	})
 	return httptest.NewServer(mux)
 }
