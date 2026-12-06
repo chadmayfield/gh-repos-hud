@@ -19,8 +19,8 @@ func TestTagOrDash(t *testing.T) {
 
 func TestSetVersionInfo(t *testing.T) {
 	SetVersionInfo("1.2.3", "abc123", "2026-01-01")
-	if versionStr != "1.2.3" || commitStr != "abc123" || dateStr != "2026-01-01" {
-		t.Errorf("version info not set: %q %q %q", versionStr, commitStr, dateStr)
+	if info.Version != "1.2.3" || info.Commit != "abc123" || info.Date != "2026-01-01" {
+		t.Errorf("version info not set: %+v", info)
 	}
 	if rootCmd.Version != "1.2.3" {
 		t.Errorf("rootCmd.Version=%q", rootCmd.Version)

@@ -7,52 +7,73 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var (
-	versionStr = "dev"
-	commitStr  = "none"
-	dateStr    = "unknown"
-)
+// versionInfo is what the version command prints.
+type versionInfo struct {
+	Version, Commit, Date string
+	DateIsCommit          bool
+}
+
+var info = versionInfo{Version: "dev", Commit: "none", Date: "unknown"}
+
+// readBuildInfo is replaced in tests.
+var readBuildInfo = debug.ReadBuildInfo
 
 // SetVersionInfo is called from main with ldflags-stamped values. Fields that
 // still hold their defaults are filled from the Go build info, so binaries
 // built without the Makefile (such as release assets) report a real version.
 func SetVersionInfo(version, commit, date string) {
-	bi, _ := debug.ReadBuildInfo()
-	version, commit, date = fillFromBuildInfo(version, commit, date, bi)
-	versionStr, commitStr, dateStr = version, commit, date
-	rootCmd.Version = version
+	bi, _ := readBuildInfo()
+	info = fillFromBuildInfo(versionInfo{Version: version, Commit: commit, Date: date}, bi)
+	rootCmd.Version = info.Version
 }
 
-// fillFromBuildInfo replaces default ("dev", "none", "unknown") values with
-// the module version, VCS revision, and VCS time that go build records.
-// Values set through ldflags are kept.
-func fillFromBuildInfo(version, commit, date string, bi *debug.BuildInfo) (string, string, string) {
-	if bi == nil {
-		return version, commit, date
+// fillFromBuildInfo replaces default ("dev", "none", "unknown") or empty
+// values with the module version, VCS revision, and VCS commit time that go
+// build records. Values set through ldflags are kept.
+func fillFromBuildInfo(v versionInfo, bi *debug.BuildInfo) versionInfo {
+	if v.Version == "" {
+		v.Version = "dev"
 	}
-	if version == "dev" && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
-		version = bi.Main.Version
+	if v.Commit == "" {
+		v.Commit = "none"
+	}
+	if v.Date == "" {
+		v.Date = "unknown"
+	}
+	if bi == nil {
+		return v
+	}
+	if v.Version == "dev" && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		v.Version = bi.Main.Version
 	}
 	for _, s := range bi.Settings {
 		switch {
-		case s.Key == "vcs.revision" && commit == "none" && s.Value != "":
-			commit = s.Value
-			if len(commit) > 7 {
-				commit = commit[:7]
+		case s.Key == "vcs.revision" && v.Commit == "none" && s.Value != "":
+			v.Commit = s.Value
+			if len(v.Commit) > 7 {
+				v.Commit = v.Commit[:7]
 			}
-		case s.Key == "vcs.time" && date == "unknown" && s.Value != "":
-			date = s.Value
+		case s.Key == "vcs.time" && v.Date == "unknown" && s.Value != "":
+			v.Date = s.Value
+			v.DateIsCommit = true
 		}
 	}
-	return version, commit, date
+	return v
 }
 
 var versionCmd = &cobra.Command{
 	Use:   "version",
-	Short: "Print version, commit, and build date",
+	Short: "Print version, commit, and build or commit date",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		fmt.Printf("gh-repos-hud %s (commit %s, built %s)\n", versionStr, commitStr, dateStr)
-		return nil
+		// Without ldflags the date is the commit time from the build info,
+		// not the build time, so label it as such.
+		label := "built"
+		if info.DateIsCommit {
+			label = "committed"
+		}
+		_, err := fmt.Fprintf(cmd.OutOrStdout(), "gh-repos-hud %s (commit %s, %s %s)\n",
+			info.Version, info.Commit, label, info.Date)
+		return err
 	},
 }
 
