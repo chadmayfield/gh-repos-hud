@@ -23,7 +23,10 @@ gh repos-hud --demo   # synthetic dataset; needs no auth or network
 
 After changing source, use `make install` — a bare `gh extension install .`
 installs the *stale* prebuilt binary instead of recompiling. Confirm the build
-with `gh repos-hud --version` (it stamps the commit SHA).
+with `gh repos-hud --version`. `make build` sets the version, commit, and
+date through ldflags. Other builds, including release assets, read them from
+the Go build info (module version from the git tag, plus `vcs.revision` and
+`vcs.time`).
 
 ## Conventions (load-bearing)
 
