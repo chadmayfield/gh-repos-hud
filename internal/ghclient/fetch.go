@@ -55,6 +55,7 @@ func (c *Client) FetchState(ctx context.Context, opts Options) (*model.State, er
 	results := make([]model.Owner, len(owners))
 	warns := make([][]model.Warning, len(owners))
 	costs := make([]int, len(owners))
+	complete := make([]bool, len(owners))
 	ownerErrs := make([]error, len(owners))
 
 	// Per-owner isolation: one owner failing (e.g. a rate-limit hit) becomes a
@@ -64,12 +65,12 @@ func (c *Client) FetchState(ctx context.Context, opts Options) (*model.State, er
 	for i, o := range owners {
 		i, o := i, o
 		g.Go(func() error {
-			owner, w, cost, err := c.fetchOwner(ctx, o, opts)
+			owner, w, cost, ok, err := c.fetchOwner(ctx, o, opts)
 			if err != nil {
 				ownerErrs[i] = err
 				return nil
 			}
-			results[i], warns[i], costs[i] = owner, w, cost
+			results[i], warns[i], costs[i], complete[i] = owner, w, cost, ok
 			return nil
 		})
 	}
@@ -94,27 +95,30 @@ func (c *Client) FetchState(ctx context.Context, opts Options) (*model.State, er
 		state.RateLimit.GraphQLCost += cost
 	}
 	// Only cache a clean, unfiltered fetch — never a partial (rate-limited /
-	// per-owner-failed) or org-filtered run, so the default never serves a
-	// truncated snapshot later.
+	// per-owner-failed / probe-unknown) or org-filtered run, so the default
+	// never serves a truncated snapshot later.
 	clean := len(opts.IncludeOrgs) == 0 && len(opts.ExcludeOrgs) == 0 && opts.ExcludeArchived
-	for _, e := range ownerErrs {
-		if e != nil {
+	for i, e := range ownerErrs {
+		if e != nil || !complete[i] {
 			clean = false
 		}
 	}
 	if clean {
-		saveCache(state)
+		_ = saveCache(state) // best effort; a failed save only costs a refetch
 	}
 	return state, nil
 }
 
-func (c *Client) fetchOwner(ctx context.Context, o ownerRef, opts Options) (model.Owner, []model.Warning, int, error) {
+// fetchOwner loads one owner's repos, billing, and scan probes. complete is
+// false when a transient failure (billing or a scan probe) left part of the
+// result unknown, so the caller does not cache it.
+func (c *Client) fetchOwner(ctx context.Context, o ownerRef, opts Options) (owner model.Owner, warns []model.Warning, cost int, complete bool, err error) {
 	nodes, rl, err := c.fetchRepoNodes(ctx, o.Name, o.IsUser)
 	if err != nil {
-		return model.Owner{}, nil, 0, err
+		return model.Owner{}, nil, 0, false, err
 	}
+	complete = true
 
-	var warns []model.Warning
 	var billing model.Billing
 
 	// Billing is an org-only, admin-only signal (it doesn't exist for the
@@ -124,14 +128,18 @@ func (c *Client) fetchOwner(ctx context.Context, o ownerRef, opts Options) (mode
 			if errors.Is(err, errFeatureUnavailable) {
 				warns = append(warns, model.Warning{Owner: o.Name, Feature: "billing", Reason: "no GHAS or not an admin"})
 			} else {
-				return model.Owner{}, nil, 0, err
+				// Billing is optional: a transient failure leaves it unknown
+				// instead of hiding the org's repos.
+				warns = append(warns, model.Warning{Owner: o.Name, Feature: "billing", Reason: err.Error()})
+				complete = false
 			}
 		} else {
 			billing = b
 		}
 	}
 
-	owner := model.Owner{Name: o.Name, IsUser: o.IsUser, Billing: billing}
+	// Repos starts empty, not nil, so an owner with no repos encodes as [].
+	owner = model.Owner{Name: o.Name, IsUser: o.IsUser, Billing: billing, Repos: []model.Repo{}}
 	for _, n := range nodes {
 		if n.IsFork {
 			continue
@@ -169,6 +177,9 @@ func (c *Client) fetchOwner(ctx context.Context, o ownerRef, opts Options) (mode
 		r := &owner.Repos[i]
 		r.CodeScanName = r.CodeScan.String()
 		r.SecretScanName = r.SecretScan.String()
+		if r.CodeScan == model.ScanUnknown || r.SecretScan == model.ScanUnknown {
+			complete = false
+		}
 		r.Health = model.ComputeHealth(*r)
 		r.HealthName = r.Health.String()
 	}
@@ -181,5 +192,5 @@ func (c *Client) fetchOwner(ctx context.Context, o ownerRef, opts Options) (mode
 		}
 		return a.Name < b.Name
 	})
-	return owner, warns, rl.Cost, nil
+	return owner, warns, rl.Cost, complete, nil
 }

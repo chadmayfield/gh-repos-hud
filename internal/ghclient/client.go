@@ -37,6 +37,33 @@ func New() (*Client, error) {
 // lacks scope. Callers degrade (show "?") instead of failing the whole run.
 var errFeatureUnavailable = errors.New("feature unavailable")
 
+// maxPages caps how many pages restListAll follows, so a Link header that
+// points back at the same page cannot loop forever. Every caller asks for 50
+// or 100 items a page.
+const maxPages = 100
+
+// isUnavailable reports whether err is a 403 or 404 that means the feature is
+// off or the token lacks scope. GitHub also answers 403 for the primary and
+// secondary rate limits, marked by x-ratelimit-remaining: 0, a retry-after
+// header, or a "rate limit" message. Those are transient, not "off".
+func isUnavailable(err error) bool {
+	var httpErr *api.HTTPError
+	if !errors.As(err, &httpErr) {
+		return false
+	}
+	switch httpErr.StatusCode {
+	case http.StatusNotFound:
+		return true
+	case http.StatusForbidden:
+		h := httpErr.Headers
+		if h.Get("Retry-After") != "" || h.Get("X-RateLimit-Remaining") == "0" {
+			return false
+		}
+		return !strings.Contains(strings.ToLower(httpErr.Message), "rate limit")
+	}
+	return false
+}
+
 // restListAll GETs every page of a JSON-array endpoint, following the Link
 // header, and returns the combined slice plus the final response headers
 // (used for rate-limit readings).
@@ -44,26 +71,33 @@ func restListAll[T any](ctx context.Context, c *api.RESTClient, path string) ([]
 	var out []T
 	var hdr http.Header
 	next := path
-	for next != "" {
+	for page := 1; next != ""; page++ {
+		if page > maxPages {
+			return out, hdr, fmt.Errorf("%s: more than %d pages", path, maxPages)
+		}
 		resp, err := c.RequestWithContext(ctx, http.MethodGet, next, nil)
 		if err != nil {
-			var httpErr *api.HTTPError
-			if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {
-				return out, hdr, fmt.Errorf("%s: %w", path, errFeatureUnavailable)
+			if isUnavailable(err) {
+				return out, hdr, fmt.Errorf("%s: %w", next, errFeatureUnavailable)
 			}
 			return out, hdr, err
 		}
 		hdr = resp.Header
-		var page []T
-		body, _ := io.ReadAll(resp.Body)
+		var items []T
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			return out, hdr, fmt.Errorf("read %s: %w", next, err)
+		}
 		if len(body) > 0 {
-			if err := json.Unmarshal(body, &page); err != nil {
-				return out, hdr, fmt.Errorf("decode %s: %w", path, err)
+			if err := json.Unmarshal(body, &items); err != nil {
+				return out, hdr, fmt.Errorf("decode %s: %w", next, err)
 			}
 		}
-		out = append(out, page...)
-		next = nextPageLink(resp.Header.Get("Link"))
+		out = append(out, items...)
+		if next, err = nextPageLink(resp.Header.Get("Link")); err != nil {
+			return out, hdr, fmt.Errorf("%s: %w", path, err)
+		}
 	}
 	return out, hdr, nil
 }
@@ -73,14 +107,16 @@ func restGet[T any](ctx context.Context, c *api.RESTClient, path string) (T, err
 	var v T
 	resp, err := c.RequestWithContext(ctx, http.MethodGet, path, nil)
 	if err != nil {
-		var httpErr *api.HTTPError
-		if errors.As(err, &httpErr) && (httpErr.StatusCode == http.StatusForbidden || httpErr.StatusCode == http.StatusNotFound) {
+		if isUnavailable(err) {
 			return v, fmt.Errorf("%s: %w", path, errFeatureUnavailable)
 		}
 		return v, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return v, fmt.Errorf("read %s: %w", path, err)
+	}
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &v); err != nil {
 			return v, fmt.Errorf("decode %s: %w", path, err)
@@ -89,37 +125,45 @@ func restGet[T any](ctx context.Context, c *api.RESTClient, path string) (T, err
 	return v, nil
 }
 
-// nextPageLink extracts the rel="next" URL from a Link header and returns it as
-// a host-relative path+query (so it works for github.com and GHES alike).
-func nextPageLink(link string) string {
-	if link == "" {
-		return ""
-	}
-	for _, part := range strings.Split(link, ",") {
-		segs := strings.Split(strings.TrimSpace(part), ";")
-		if len(segs) < 2 {
+// nextPageLink returns the rel="next" target of a Link header as a path
+// relative to the API base URL, or "" when there is no next page. The link's
+// scheme and host are dropped: go-gh joins the path with its own configured
+// base, so a Link header can never send a request, or the token, to another
+// host. The leading "/" and a GHES "api/v3/" prefix are removed because the
+// base URL already ends in them. A next link that cannot be parsed is an
+// error, not the end of the list.
+func nextPageLink(link string) (string, error) {
+	rest := link
+	for {
+		open := strings.IndexByte(rest, '<')
+		if open < 0 {
+			return "", nil
+		}
+		end := strings.IndexByte(rest[open:], '>')
+		if end < 0 {
+			return "", nil
+		}
+		raw := rest[open+1 : open+end]
+		rest = rest[open+end+1:]
+		params := rest
+		if i := strings.IndexByte(rest, '<'); i >= 0 {
+			params = rest[:i]
+		}
+		if !strings.Contains(params, `rel="next"`) {
 			continue
 		}
-		isNext := false
-		for _, s := range segs[1:] {
-			if strings.Contains(s, `rel="next"`) {
-				isNext = true
-			}
-		}
-		if !isNext {
-			continue
-		}
-		raw := strings.TrimSpace(segs[0])
-		raw = strings.TrimPrefix(raw, "<")
-		raw = strings.TrimSuffix(raw, ">")
 		u, err := url.Parse(raw)
 		if err != nil {
-			return ""
+			return "", fmt.Errorf("next page link: %w", err)
+		}
+		p := strings.TrimPrefix(u.EscapedPath(), "/")
+		p = strings.TrimPrefix(p, "api/v3/")
+		if p == "" {
+			return "", fmt.Errorf("next page link %q has no path", raw)
 		}
 		if u.RawQuery != "" {
-			return u.Path + "?" + u.RawQuery
+			p += "?" + u.RawQuery
 		}
-		return u.Path
+		return p, nil
 	}
-	return ""
 }
