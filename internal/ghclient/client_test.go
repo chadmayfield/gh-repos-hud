@@ -45,8 +45,10 @@ const orgRepoGQLMixed = `{"data":{"organization":{"repositories":{
   ]
 }},"rateLimit":{"remaining":4999,"limit":5000,"resetAt":"2026-01-01T00:00:00Z","cost":3}}}`
 
-func mixedFixtureServer() *httptest.Server {
-	mux := http.NewServeMux()
+// mixedFixtureServer serves one org (org1) with the three repos above and an
+// empty personal account. overrides replace handlers by path.
+func mixedFixtureServer(overrides ...map[string]http.HandlerFunc) *httptest.Server {
+	mux := newOverrideMux(overrides...)
 	mux.HandleFunc("/user", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `{"login":"me"}`) })
 	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `[{"login":"org1"}]`) })
 	mux.HandleFunc("/graphql", func(w http.ResponseWriter, r *http.Request) {
@@ -74,6 +76,29 @@ func mixedFixtureServer() *httptest.Server {
 		_, _ = io.WriteString(w, `{"resources":{"core":{"remaining":4990,"limit":5000,"reset":0},"graphql":{"remaining":4998,"limit":5000,"reset":0}}}`)
 	})
 	return httptest.NewServer(mux)
+}
+
+// overrideMux registers each path once: an override wins over the default.
+type overrideMux struct {
+	*http.ServeMux
+	overrides map[string]http.HandlerFunc
+}
+
+func newOverrideMux(overrides ...map[string]http.HandlerFunc) overrideMux {
+	m := overrideMux{ServeMux: http.NewServeMux(), overrides: map[string]http.HandlerFunc{}}
+	for _, o := range overrides {
+		for p, h := range o {
+			m.overrides[p] = h
+		}
+	}
+	return m
+}
+
+func (m overrideMux) HandleFunc(pattern string, h func(http.ResponseWriter, *http.Request)) {
+	if o, ok := m.overrides[pattern]; ok {
+		h = o
+	}
+	m.ServeMux.HandleFunc(pattern, h)
 }
 
 // TestFetchStateFiltersForksAndArchived asserts that a fork and an archived repo
