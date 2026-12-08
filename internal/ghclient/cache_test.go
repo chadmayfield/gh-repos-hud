@@ -28,7 +28,9 @@ func TestCacheRoundTrip(t *testing.T) {
 			{Name: "r", CI: model.CISuccess, Health: model.HealthRed},
 		}}},
 	}
-	saveCache(st)
+	if err := saveCache(st); err != nil {
+		t.Fatalf("saveCache: %v", err)
+	}
 
 	got, ok := loadCache(time.Minute)
 	if !ok {

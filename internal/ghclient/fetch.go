@@ -104,7 +104,7 @@ func (c *Client) FetchState(ctx context.Context, opts Options) (*model.State, er
 		}
 	}
 	if clean {
-		saveCache(state)
+		_ = saveCache(state) // best effort; a failed save only costs a refetch
 	}
 	return state, nil
 }
