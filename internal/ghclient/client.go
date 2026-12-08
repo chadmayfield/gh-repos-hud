@@ -62,7 +62,7 @@ func restListAll[T any](ctx context.Context, c *api.RESTClient, path string) ([]
 		}
 		if len(body) > 0 {
 			if err := json.Unmarshal(body, &page); err != nil {
-				return out, hdr, fmt.Errorf("decode %s: %w", path, err)
+				return out, hdr, fmt.Errorf("decode %s: %w", next, err)
 			}
 		}
 		out = append(out, page...)

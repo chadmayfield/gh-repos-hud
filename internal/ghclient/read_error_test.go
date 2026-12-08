@@ -2,6 +2,7 @@ package ghclient
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +31,10 @@ func TestRepoScanStateReadError(t *testing.T) {
 		sent string
 	}{
 		{"connection drops before the body", ""},
-		{"connection drops partway through the body", `[{},`},
+		// A valid JSON prefix: without the read check it decodes as 1 alert.
+		{"connection drops after a valid JSON prefix", `[{}]`},
+		// Invalid JSON already failed in the decode step; kept as a guard.
+		{"connection drops partway through the JSON", `[{},`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -63,8 +67,13 @@ func TestRestListAllReadErrorOnLaterPage(t *testing.T) {
 	c := testClient(t, srv)
 
 	items, _, err := restListAll[struct{}](context.Background(), c.rest, "items")
-	if err == nil {
-		t.Fatalf("restListAll returned %d items and no error, want a read error", len(items))
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("restListAll err = %v, want io.ErrUnexpectedEOF", err)
+	}
+	// Pages read before the failure come back with the error; callers
+	// check the error first and ignore them.
+	if len(items) != 2 {
+		t.Errorf("restListAll returned %d items, want the 2 from page 1", len(items))
 	}
 }
 
@@ -76,7 +85,20 @@ func TestRestGetReadError(t *testing.T) {
 	c := testClient(t, srv)
 
 	cmp, err := restGet[ghCompare](context.Background(), c.rest, "repos/o/r/compare/a...b")
-	if err == nil {
-		t.Fatalf("restGet returned %+v and no error, want a read error", cmp)
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("restGet returned %+v, err = %v, want io.ErrUnexpectedEOF", cmp, err)
+	}
+}
+
+func TestFetchRepoDetailCompareReadError(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/repos/o/r/compare/tagsha...headsha", truncated(""))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	c := testClient(t, srv)
+
+	d := c.FetchRepoDetail(context.Background(), "o", "r", "tagsha", "headsha")
+	if d.AheadKnown {
+		t.Errorf("AheadKnown = true (AheadBy %d) after a read error, want false", d.AheadBy)
 	}
 }
