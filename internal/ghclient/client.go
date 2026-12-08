@@ -55,8 +55,11 @@ func restListAll[T any](ctx context.Context, c *api.RESTClient, path string) ([]
 		}
 		hdr = resp.Header
 		var page []T
-		body, _ := io.ReadAll(resp.Body)
+		body, err := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
+		if err != nil {
+			return out, hdr, fmt.Errorf("read %s: %w", next, err)
+		}
 		if len(body) > 0 {
 			if err := json.Unmarshal(body, &page); err != nil {
 				return out, hdr, fmt.Errorf("decode %s: %w", path, err)
@@ -80,7 +83,10 @@ func restGet[T any](ctx context.Context, c *api.RESTClient, path string) (T, err
 		return v, err
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(resp.Body)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return v, fmt.Errorf("read %s: %w", path, err)
+	}
 	if len(body) > 0 {
 		if err := json.Unmarshal(body, &v); err != nil {
 			return v, fmt.Errorf("decode %s: %w", path, err)
