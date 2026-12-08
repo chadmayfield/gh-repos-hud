@@ -100,7 +100,7 @@ func TestNextPageLink(t *testing.T) {
 		{
 			"next present with query",
 			`<https://api.github.com/user/repos?page=2&per_page=100>; rel="next", <https://api.github.com/user/repos?page=5>; rel="last"`,
-			"/user/repos?page=2&per_page=100",
+			"https://api.github.com/user/repos?page=2&per_page=100",
 		},
 		{
 			"no next",
@@ -110,12 +110,27 @@ func TestNextPageLink(t *testing.T) {
 		{
 			"multiple rels pick next",
 			`<https://api.github.com/x?page=1>; rel="prev", <https://api.github.com/x?page=3>; rel="next", <https://api.github.com/x?page=9>; rel="last"`,
-			"/x?page=3",
+			"https://api.github.com/x?page=3",
 		},
 		{
 			"next with no query",
 			`<https://api.github.com/path>; rel="next"`,
-			"/path",
+			"https://api.github.com/path",
+		},
+		{
+			"GHES keeps its api/v3 prefix",
+			`<https://ghe.example.com/api/v3/repos/o/r/pulls?page=2>; rel="next"`,
+			"https://ghe.example.com/api/v3/repos/o/r/pulls?page=2",
+		},
+		{
+			"relative link is ignored",
+			`</path?page=2>; rel="next"`,
+			"",
+		},
+		{
+			"plain http is ignored",
+			`<http://api.github.com/path?page=2>; rel="next"`,
+			"",
 		},
 	}
 	for _, tt := range tests {

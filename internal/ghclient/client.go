@@ -95,8 +95,12 @@ func restGet[T any](ctx context.Context, c *api.RESTClient, path string) (T, err
 	return v, nil
 }
 
-// nextPageLink extracts the rel="next" URL from a Link header and returns it as
-// a host-relative path+query (so it works for github.com and GHES alike).
+// nextPageLink extracts the rel="next" URL from a Link header and returns it
+// unchanged. go-gh requests an absolute https URL as given, so this works for
+// github.com and GHES alike. A path would be appended to the API base URL,
+// which already ends in "/" (and in "/api/v3/" on GHES), giving a "//" or
+// doubled path that GitHub answers with 404. go-gh only sends the token to
+// the configured host, so following the link cannot leak it.
 func nextPageLink(link string) string {
 	if link == "" {
 		return ""
@@ -119,13 +123,10 @@ func nextPageLink(link string) string {
 		raw = strings.TrimPrefix(raw, "<")
 		raw = strings.TrimSuffix(raw, ">")
 		u, err := url.Parse(raw)
-		if err != nil {
+		if err != nil || u.Scheme != "https" || u.Host == "" {
 			return ""
 		}
-		if u.RawQuery != "" {
-			return u.Path + "?" + u.RawQuery
-		}
-		return u.Path
+		return u.String()
 	}
 	return ""
 }
