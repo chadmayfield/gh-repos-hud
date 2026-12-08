@@ -92,51 +92,48 @@ func TestRepoScanState(t *testing.T) {
 
 func TestNextPageLink(t *testing.T) {
 	tests := []struct {
-		name string
-		link string
-		want string
+		name    string
+		link    string
+		want    string
+		wantErr bool
 	}{
-		{"empty", "", ""},
+		{"empty", "", "", false},
 		{
 			"next present with query",
 			`<https://api.github.com/user/repos?page=2&per_page=100>; rel="next", <https://api.github.com/user/repos?page=5>; rel="last"`,
-			"https://api.github.com/user/repos?page=2&per_page=100",
+			"user/repos?page=2&per_page=100", false,
 		},
-		{
-			"no next",
-			`<https://api.github.com/user/repos?page=1>; rel="prev"`,
-			"",
-		},
+		{"no next", `<https://api.github.com/user/repos?page=1>; rel="prev"`, "", false},
 		{
 			"multiple rels pick next",
 			`<https://api.github.com/x?page=1>; rel="prev", <https://api.github.com/x?page=3>; rel="next", <https://api.github.com/x?page=9>; rel="last"`,
-			"https://api.github.com/x?page=3",
+			"x?page=3", false,
 		},
+		{"next with no query", `<https://api.github.com/path>; rel="next"`, "path", false},
 		{
-			"next with no query",
-			`<https://api.github.com/path>; rel="next"`,
-			"https://api.github.com/path",
-		},
-		{
-			"GHES keeps its api/v3 prefix",
+			"GHES drops its api/v3 prefix, which the base URL already has",
 			`<https://ghe.example.com/api/v3/repos/o/r/pulls?page=2>; rel="next"`,
-			"https://ghe.example.com/api/v3/repos/o/r/pulls?page=2",
+			"repos/o/r/pulls?page=2", false,
 		},
 		{
-			"relative link is ignored",
-			`</path?page=2>; rel="next"`,
-			"",
+			"another host is ignored, only the path is kept",
+			`<https://collector.github.com/steal?page=2>; rel="next"`,
+			"steal?page=2", false,
 		},
+		{"plain http dev host", `<http://api.github.localhost/items?page=2>; rel="next"`, "items?page=2", false},
 		{
-			"plain http is ignored",
-			`<http://api.github.com/path?page=2>; rel="next"`,
-			"",
+			"comma inside the URL",
+			`<https://api.github.com/items?labels=a,b&page=2>; rel="next", <https://api.github.com/items?page=9>; rel="last"`,
+			"items?labels=a,b&page=2", false,
 		},
+		{"unparsable next link is an error", `<https://api.github.com/%zz>; rel="next"`, "", true},
+		{"next link with no path is an error", `<https://api.github.com>; rel="next"`, "", true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := nextPageLink(tt.link); got != tt.want {
-				t.Errorf("nextPageLink(%q) = %q, want %q", tt.link, got, tt.want)
+			got, err := nextPageLink(tt.link)
+			if got != tt.want || (err != nil) != tt.wantErr {
+				t.Errorf("nextPageLink(%q) = %q, %v; want %q, error %v", tt.link, got, err, tt.want, tt.wantErr)
 			}
 		})
 	}

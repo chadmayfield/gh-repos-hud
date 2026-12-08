@@ -53,6 +53,13 @@ func loadCache(ttl time.Duration) (*model.State, bool) {
 	if err := gob.NewDecoder(f).Decode(&env); err != nil || env.Version != cacheVersion {
 		return nil, false
 	}
+	// gob does not send empty slices, so an owner saved with no repos comes
+	// back nil. Restore [] so --json output matches a fresh fetch.
+	for i := range env.State.Owners {
+		if env.State.Owners[i].Repos == nil {
+			env.State.Owners[i].Repos = []model.Repo{}
+		}
+	}
 	env.State.FromCache = true
 	return &env.State, true
 }

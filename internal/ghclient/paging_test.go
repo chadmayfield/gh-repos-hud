@@ -50,3 +50,36 @@ func TestRestListAllFollowsEveryPage(t *testing.T) {
 		t.Errorf("got %d items from requests %q, want 6 from 3 pages", len(items), got)
 	}
 }
+
+func TestRestListAllStopsAtPageLimit(t *testing.T) {
+	var calls int
+	mux := http.NewServeMux()
+	mux.HandleFunc("/loop", func(w http.ResponseWriter, _ *http.Request) {
+		calls++
+		w.Header().Set("Link", `<https://api.github.com/loop?page=2>; rel="next"`)
+		_, _ = io.WriteString(w, `[{}]`)
+	})
+	srv := strictServer(mux)
+	defer srv.Close()
+	c := testClient(t, srv)
+
+	_, _, err := restListAll[struct{}](context.Background(), c.rest, "loop")
+	if err == nil || calls != maxPages {
+		t.Fatalf("self-referencing next link: %d requests, err=%v; want %d requests and an error", calls, err, maxPages)
+	}
+}
+
+func TestRestListAllBadNextLinkIsAnError(t *testing.T) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("/items", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Link", `<https://api.github.com/%zz>; rel="next"`)
+		_, _ = io.WriteString(w, `[{}]`)
+	})
+	srv := strictServer(mux)
+	defer srv.Close()
+	c := testClient(t, srv)
+
+	if _, _, err := restListAll[struct{}](context.Background(), c.rest, "items"); err == nil {
+		t.Fatal("restListAll returned no error for an unparsable next link")
+	}
+}

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -17,10 +18,7 @@ func stateNamed(name string) *model.State {
 
 func freshCache(t *testing.T) string {
 	t.Helper()
-	p, err := cachePath()
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := testCachePath(t)
 	_ = os.RemoveAll(filepath.Dir(p))
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(p)) })
 	return p
@@ -87,7 +85,8 @@ func TestSaveCacheReplacesAndKeepsPermissions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if perm := info.Mode().Perm(); perm != 0o600 {
+	// Windows has no POSIX mode bits; os.Stat reports 0666 there.
+	if perm := info.Mode().Perm(); runtime.GOOS != "windows" && perm != 0o600 {
 		t.Errorf("cache file mode = %o, want 600", perm)
 	}
 }

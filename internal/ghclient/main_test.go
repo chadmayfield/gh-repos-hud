@@ -6,6 +6,9 @@ import (
 	"testing"
 )
 
+// testCacheRoot is the temp folder TestMain points the user cache at.
+var testCacheRoot string
+
 // TestMain points the user cache directory at a temp folder, so tests that
 // save or remove the cache never touch the developer's real cache.
 func TestMain(m *testing.M) {
@@ -14,6 +17,7 @@ func TestMain(m *testing.M) {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
+	testCacheRoot = dir
 	_ = os.Setenv("HOME", dir)           // macOS: ~/Library/Caches
 	_ = os.Setenv("XDG_CACHE_HOME", dir) // Linux
 	_ = os.Setenv("LocalAppData", dir)   // Windows

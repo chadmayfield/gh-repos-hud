@@ -3,6 +3,7 @@ package ghclient
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -18,10 +19,7 @@ func serverError(w http.ResponseWriter, _ *http.Request) {
 
 func fetchFixture(t *testing.T, overrides map[string]http.HandlerFunc) *model.State {
 	t.Helper()
-	p, err := cachePath()
-	if err != nil {
-		t.Fatal(err)
-	}
+	p := testCachePath(t)
 	_ = os.Remove(p)
 	t.Cleanup(func() { _ = os.Remove(p) })
 
@@ -38,8 +36,7 @@ func fetchFixture(t *testing.T, overrides map[string]http.HandlerFunc) *model.St
 
 func cacheSaved(t *testing.T) bool {
 	t.Helper()
-	p, _ := cachePath()
-	_, err := os.Stat(p)
+	_, err := os.Stat(testCachePath(t))
 	return err == nil
 }
 
@@ -53,13 +50,30 @@ func findOwner(st *model.State, name string) *model.Owner {
 }
 
 func TestTestCacheIsIsolated(t *testing.T) {
+	if testCacheRoot == "" {
+		t.Fatal("TestMain did not set testCacheRoot")
+	}
 	p, err := cachePath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(p, os.Getenv("HOME")) && !strings.HasPrefix(p, os.Getenv("XDG_CACHE_HOME")) {
-		t.Fatalf("cache path %q is outside the test temp folder", p)
+	if !strings.HasPrefix(p, testCacheRoot+string(os.PathSeparator)) {
+		t.Fatalf("cache path %q is outside the test folder %q", p, testCacheRoot)
 	}
+}
+
+// testCachePath returns the cache path, failing the test if it is outside
+// the TestMain temp folder, so cleanups never delete a real cache.
+func testCachePath(t *testing.T) string {
+	t.Helper()
+	p, err := cachePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if testCacheRoot == "" || !strings.HasPrefix(p, testCacheRoot+string(os.PathSeparator)) {
+		t.Fatalf("refusing to touch cache path %q outside the test folder", p)
+	}
+	return p
 }
 
 func TestFetchStateCachesCleanFetch(t *testing.T) {
@@ -119,5 +133,56 @@ func TestFetchStateEmptyOwnerEncodesEmptyRepos(t *testing.T) {
 	me := findOwner(st, "me")
 	if me == nil || me.Repos == nil {
 		t.Errorf("personal owner missing or Repos is nil: %+v", me)
+	}
+}
+
+func TestFetchStateRateLimitedProbeIsUnknown(t *testing.T) {
+	rateLimited := map[string]http.HandlerFunc{
+		"primary": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("X-RateLimit-Remaining", "0")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"message":"API rate limit exceeded"}`)
+		},
+		"retry-after": func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Retry-After", "60")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"message":"slow down"}`)
+		},
+		"secondary message": func(w http.ResponseWriter, _ *http.Request) {
+			// go-gh reads "message" only from a JSON body, as GitHub sends.
+			w.Header().Set("Content-Type", "application/json; charset=utf-8")
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"message":"You have exceeded a secondary rate limit"}`)
+		},
+	}
+	for name, h := range rateLimited {
+		t.Run(name, func(t *testing.T) {
+			st := fetchFixture(t, map[string]http.HandlerFunc{
+				"/repos/org1/keeper/code-scanning/alerts": h,
+			})
+			org := findOwner(st, "org1")
+			if org == nil || len(org.Repos) != 1 || org.Repos[0].CodeScan != model.ScanUnknown {
+				t.Fatalf("want a rate-limited probe to be unknown, got owners=%+v", st.Owners)
+			}
+			if cacheSaved(t) {
+				t.Error("a fetch with a rate-limited probe was cached")
+			}
+		})
+	}
+}
+
+func TestCachedEmptyOwnerEncodesEmptyRepos(t *testing.T) {
+	testCachePath(t)
+	fetchFixture(t, nil)
+	st, ok := loadCache(time.Minute)
+	if !ok {
+		t.Fatal("clean fetch was not cached")
+	}
+	b, err := json.Marshal(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `"repos":null`) {
+		t.Errorf("cached JSON has \"repos\":null: %s", b)
 	}
 }
