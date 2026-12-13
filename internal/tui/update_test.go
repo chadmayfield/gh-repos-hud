@@ -23,7 +23,9 @@ func richState() *model.State {
 					{Name: "red-repo", URL: "https://example.com/red", ShortSHA: "aaaa111", LatestTag: "v1.0.0",
 						CI: model.CIFailure, Health: model.HealthRed, Dependabot: model.AlertCounts{Critical: 1, High: 2},
 						CodeScan: model.ScanOn, CodeScanning: 3, SecretScan: model.ScanOn, SecretScanning: 1,
-						Undeployed: 5, DefaultBranch: "main", PRs: model.PRStats{Total: 2, Bot: 1, Human: 1}},
+						Undeployed: 5, DefaultBranch: "main",
+						NextMilestone: &model.Milestone{Title: "v1.1.0", Number: 2, OpenIssues: 3, ClosedIssues: 2, URL: "https://example.com/red/milestone/2"},
+						PRs:           model.PRStats{Total: 2, Bot: 1, Human: 1}},
 					{Name: "yellow-repo", URL: "https://example.com/yellow", ShortSHA: "bbbb222", LatestTag: "v0.9.0",
 						CI: model.CIPending, Health: model.HealthYellow, Dependabot: model.AlertCounts{Moderate: 2, Low: 1},
 						CodeScan: model.ScanOff, SecretScan: model.ScanUnknown, Undeployed: -1, DefaultBranch: "main"},
@@ -165,7 +167,7 @@ func TestEnterOnOrgTogglesExpand(t *testing.T) {
 	if m.isExpanded("acme") {
 		t.Fatal("enter on org should collapse it")
 	}
-	if m.detail {
+	if m.detail != nil {
 		t.Fatal("enter on org must not enter detail")
 	}
 }
@@ -174,19 +176,19 @@ func TestEnterOnRepoEntersDetail(t *testing.T) {
 	m := newRichModel()
 	m.cursor = 1 // first repo under acme
 	m, cmd := send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	if !m.detail {
-		t.Fatal("enter on repo should set detail=true")
-	}
-	if !m.detailLoading {
-		t.Fatal("non-demo enter should set detailLoading=true")
+	if m.detail == nil {
+		t.Fatal("enter on repo should open detail")
 	}
 	if cmd == nil {
 		t.Fatal("enter on repo (live) should return a non-nil detail cmd")
 	}
 	// Exit detail again with enter.
 	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	if m.detail {
+	if m.detail != nil {
 		t.Fatal("enter in detail should exit detail")
+	}
+	if cmd() != nil {
+		t.Fatal("a queued detail fetch should stop when the pane closes")
 	}
 }
 
@@ -197,11 +199,8 @@ func TestEnterOnRepoDemoGuard(t *testing.T) {
 	m.rebuildRows()
 	m.cursor = 1 // a repo row
 	m, cmd := send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
-	if !m.detail {
-		t.Fatal("demo enter should set detail=true")
-	}
-	if m.detailLoading {
-		t.Fatal("demo enter must leave detailLoading=false")
+	if m.detail == nil {
+		t.Fatal("demo enter should open detail")
 	}
 	if cmd != nil {
 		t.Fatal("demo enter must return a nil cmd (no live fetch)")
@@ -265,9 +264,10 @@ func TestOpenKeyReturnsCmd(t *testing.T) {
 func TestEscBackspaceExitDetail(t *testing.T) {
 	for _, k := range []tea.KeyType{tea.KeyEsc, tea.KeyBackspace} {
 		m := newRichModel()
-		m.detail = true
+		m.cursor = 1
+		m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 		m, _ = send(t, m, tea.KeyMsg{Type: k})
-		if m.detail {
+		if m.detail != nil {
 			t.Fatalf("key %v should exit detail", k)
 		}
 	}
@@ -351,16 +351,45 @@ func TestUpdateErrMsg(t *testing.T) {
 
 func TestUpdateDetailLoadedMsg(t *testing.T) {
 	m := newRichModel()
-	m.detailLoading = true
-	d := model.RepoDetail{AheadBy: 3, AheadKnown: true,
-		Alerts: []model.AlertDetail{{Package: "lodash", Severity: "high", Summary: "proto pollution"}},
-		PRs:    []model.PRDetail{{Number: 7, Title: "fix things"}}}
-	m, _ = send(t, m, detailLoadedMsg{detail: d})
-	if m.detailLoading {
-		t.Fatal("detailLoadedMsg should clear detailLoading")
-	}
+	m.cursor = 1
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+	first := m.detail
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEsc})
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyDown})
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
+
+	m, _ = send(t, m, detailLoadedMsg{request: m.detail, detail: model.RepoDetail{AheadBy: 3}})
+	m, _ = send(t, m, detailLoadedMsg{request: first, detail: model.RepoDetail{AheadBy: 7}})
 	if m.detailData == nil || m.detailData.AheadBy != 3 {
-		t.Fatal("detailLoadedMsg should set detailData")
+		t.Fatal("a late response replaced the current repo's detail")
+	}
+	m, cmd := send(t, m, tea.KeyMsg{Type: tea.KeyUp})
+	if cmd == nil || m.detailData != nil {
+		t.Fatal("moving to another repo should reload its detail")
+	}
+}
+
+func TestDetailRefresh(t *testing.T) {
+	m := newRichModel()
+	m.cursor = 1
+	m, _ = m.openDetail()
+	m, _ = send(t, m, detailLoadedMsg{request: m.detail})
+
+	m, cmd := send(t, m, stateLoadedMsg{state: richState()})
+	if cmd != nil || m.detailData == nil {
+		t.Fatal("an unchanged watch snapshot should keep the loaded detail")
+	}
+	st := richState()
+	st.Owners[0].Repos[0].NextMilestone.OpenIssues = 0
+	m, cmd = send(t, m, stateLoadedMsg{state: st})
+	if cmd == nil || m.detailData != nil {
+		t.Fatal("a count change on the same milestone should reload detail")
+	}
+
+	pending := cmd
+	_, cmd = send(t, m, stateLoadedMsg{state: st, refreshDetail: m.detail})
+	if cmd == nil || pending() != nil {
+		t.Fatal("manual refresh should replace the pending fetch even if counts stayed the same")
 	}
 }
 

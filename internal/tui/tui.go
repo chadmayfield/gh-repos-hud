@@ -2,6 +2,7 @@
 package tui
 
 import (
+	"context"
 	"sort"
 	"strings"
 	"time"
@@ -106,13 +107,13 @@ type Model struct {
 	onlyAttention bool
 	sortBy        sortKey
 
-	watch         bool
-	interval      time.Duration
-	detail        bool
-	detailData    *model.RepoDetail
-	detailLoading bool
-	loading       bool
-	err           error
+	watch        bool
+	interval     time.Duration
+	detail       *detailRequest
+	cancelDetail context.CancelFunc
+	detailData   *model.RepoDetail
+	loading      bool
+	err          error
 
 	scroll        int // index of the first visible row
 	width, height int
@@ -172,7 +173,7 @@ func (m *Model) SetOnlyAttention(v bool) { m.onlyAttention = v }
 
 // Init kicks off the first load (and the refresh tick when watching).
 func (m Model) Init() tea.Cmd {
-	cmds := []tea.Cmd{loadCmd(m.client, m.opts)}
+	cmds := []tea.Cmd{loadCmd(m.client, m.opts, nil)}
 	if m.watch {
 		cmds = append(cmds, tickCmd(m.interval))
 	}

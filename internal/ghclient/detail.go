@@ -31,10 +31,16 @@ type ghPull struct {
 	Draft   bool   `json:"draft"`
 }
 
+type ghIssue struct {
+	model.IssueDetail
+	PullRequest *struct{} `json:"pull_request"`
+}
+
 // FetchRepoDetail lazily fetches per-repo detail (exact ahead_by, the open
-// alert list, and open PRs) via REST. Used only when a repo is drilled into,
-// so it costs nothing for the list view. Each piece degrades independently.
-func (c *Client) FetchRepoDetail(ctx context.Context, owner, name, tagSHA, headSHA string) model.RepoDetail {
+// alert list, open PRs, and open issues for milestoneNumber when > 0) via REST.
+// Used only when a repo is drilled into, so it costs nothing for the list view.
+// Each piece degrades independently.
+func (c *Client) FetchRepoDetail(ctx context.Context, owner, name, tagSHA, headSHA string, milestoneNumber int) model.RepoDetail {
 	var d model.RepoDetail
 
 	switch {
@@ -66,6 +72,22 @@ func (c *Client) FetchRepoDetail(ctx context.Context, owner, name, tagSHA, headS
 		fmt.Sprintf("repos/%s/%s/pulls?state=open&per_page=50", owner, name)); err == nil {
 		for _, p := range prs {
 			d.PRs = append(d.PRs, model.PRDetail{Number: p.Number, Title: p.Title, URL: p.HTMLURL, Draft: p.Draft})
+		}
+	}
+
+	if milestoneNumber <= 0 {
+		return d
+	}
+	issues, _, err := restListAll[ghIssue](ctx, c.rest,
+		fmt.Sprintf("repos/%s/%s/issues?milestone=%d&state=open&per_page=100", owner, name, milestoneNumber))
+	if err != nil {
+		return d
+	}
+	// A successful page containing only PRs is a known empty issue list.
+	d.MilestoneIssues = make([]model.IssueDetail, 0, len(issues))
+	for _, iss := range issues {
+		if iss.PullRequest == nil {
+			d.MilestoneIssues = append(d.MilestoneIssues, iss.IssueDetail)
 		}
 	}
 

@@ -9,6 +9,7 @@ One glance shows, per repo, grouped by org:
 - **CI** status of the latest run on the default branch
 - current **short SHA** and **latest version tag / release**
 - **undeployed changes** — commits on the default branch since the last tag
+- **next version milestone** and its open/closed issue counts (with open issues in the TUI detail view)
 - **Dependabot** alerts by severity, plus **code-scanning** and **secret-scanning** counts
 - **scanning coverage** (enabled?) and active paid **GHAS** spend per org
 - open **PRs** split into Dependabot-vs-human, with mergeable / CI-green counts

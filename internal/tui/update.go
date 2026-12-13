@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"os/exec"
 	"runtime"
 
@@ -21,6 +22,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = false
 		m.rebuildRows()
 		m.clampScroll()
+		if m.detail != nil {
+			// Manual refresh also picks up issue edits that leave counts unchanged.
+			if m.detail == msg.refreshDetail {
+				m.closeDetail()
+			}
+			return m.openDetail()
+		}
 		return m, nil
 
 	case errMsg:
@@ -29,9 +37,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case detailLoadedMsg:
-		d := msg.detail
-		m.detailData = &d
-		m.detailLoading = false
+		// Reopening even the same repo starts a distinct request.
+		if m.detail != nil && msg.request == m.detail {
+			m.detailData = &msg.detail
+		}
 		return m, nil
 
 	case tickMsg:
@@ -39,7 +48,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Back off auto-refresh when GraphQL headroom is low (manual 'r' still works).
 		if m.watch && !m.loading && m.graphqlOK() {
 			m.loading = true
-			cmds = append(cmds, loadCmd(m.client, freshOpts(m.opts)))
+			cmds = append(cmds, loadCmd(m.client, freshOpts(m.opts), nil))
 		}
 		if m.watch {
 			cmds = append(cmds, tickCmd(m.interval))
@@ -47,12 +56,55 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmds...)
 
 	case tea.KeyMsg:
-		return m.handleKey(msg)
+		previous := m.selectedRepo()
+		next, cmd := m.handleKey(msg)
+		if next.detail != nil && next.selectedRepo() != previous {
+			return next.openDetail()
+		}
+		return next, cmd
 	}
 	return m, nil
 }
 
-func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *Model) closeDetail() {
+	if m.cancelDetail != nil {
+		m.cancelDetail()
+		m.cancelDetail = nil
+	}
+	m.detail = nil
+	m.detailData = nil
+}
+
+// openDetail also reconciles a visible pane after navigation or a refresh.
+func (m Model) openDetail() (Model, tea.Cmd) {
+	repo := m.selectedRepo()
+	if repo == nil {
+		m.closeDetail()
+		return m, nil
+	}
+	req := detailRequest{
+		owner:   m.state.Owners[m.rows[m.cursor].ownerIdx].Name,
+		name:    repo.Name,
+		tagSHA:  repo.TagSHA,
+		headSHA: repo.HeadSHA,
+	}
+	if repo.NextMilestone != nil {
+		req.milestone = *repo.NextMilestone
+	}
+	if m.detail != nil && *m.detail == req {
+		return m, nil
+	}
+	m.closeDetail()
+	m.detail = &req
+	if m.opts.Demo {
+		return m, nil
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	m.cancelDetail = cancel
+	return m, detailCmd(ctx, m.client, m.detail)
+}
+
+func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 	// Filter input mode captures most keys.
 	if m.filtering {
 		switch msg.Type {
@@ -72,11 +124,10 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	switch msg.String() {
 	case "q", "ctrl+c":
+		m.closeDetail()
 		return m, tea.Quit
 	case "esc", "backspace":
-		if m.detail {
-			m.detail = false
-		}
+		m.closeDetail()
 		return m, nil
 	case "up", "k":
 		if m.cursor > 0 {
@@ -114,8 +165,8 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.clampScroll()
 		return m, nil
 	case "enter":
-		if m.detail {
-			m.detail = false
+		if m.detail != nil {
+			m.closeDetail()
 			return m, nil
 		}
 		if len(m.rows) == 0 {
@@ -129,19 +180,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			m.clampScroll()
 			return m, nil
 		}
-		// Drill into a repo: open the pane and lazily fetch its detail.
-		m.detail = true
-		m.detailData = nil
-		// Demo mode has no live client, so skip the detail fetch and just show
-		// the summary the snapshot already carries.
-		if m.opts.Demo {
-			m.detailLoading = false
-			return m, nil
-		}
-		m.detailLoading = true
-		owner := m.state.Owners[r.ownerIdx].Name
-		repo := m.state.Owners[r.ownerIdx].Repos[r.repoIdx]
-		return m, detailCmd(m.client, owner, repo.Name, repo.TagSHA, repo.HeadSHA)
+		return m.openDetail()
 	case "tab":
 		if len(m.rows) > 0 {
 			name := m.state.Owners[m.rows[m.cursor].ownerIdx].Name
@@ -162,7 +201,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "r":
 		if !m.loading {
 			m.loading = true
-			return m, loadCmd(m.client, freshOpts(m.opts))
+			return m, loadCmd(m.client, freshOpts(m.opts), m.detail)
 		}
 		return m, nil
 	case "/":

@@ -204,12 +204,19 @@ type PRDetail struct {
 	Draft  bool   `json:"draft"`
 }
 
+// IssueDetail is one open issue in a repo's next milestone, for the drill-in pane.
+type IssueDetail struct {
+	Number int    `json:"number"`
+	Title  string `json:"title"`
+}
+
 // RepoDetail is lazily fetched when a repo is drilled into.
 type RepoDetail struct {
-	AheadBy    int  // exact commits since the latest tag
-	AheadKnown bool // false until the compare call resolves
-	Alerts     []AlertDetail
-	PRs        []PRDetail
+	AheadBy         int  // exact commits since the latest tag
+	AheadKnown      bool // false until the compare call resolves
+	Alerts          []AlertDetail
+	PRs             []PRDetail
+	MilestoneIssues []IssueDetail // nil if unavailable, empty if no issues are open
 }
 
 // Billing is org-level GHAS spend (the paid-features guard).
