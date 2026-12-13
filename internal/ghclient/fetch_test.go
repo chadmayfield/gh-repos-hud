@@ -49,6 +49,9 @@ const orgRepoGQL = `{"data":{"organization":{"repositories":{
     "defaultBranchRef":{"name":"main","target":{"oid":"abc1234","abbreviatedOid":"abc1234","statusCheckRollup":{"state":"SUCCESS"}}},
     "latestRelease":{"tagName":"v1.0.0"},
     "refs":{"nodes":[{"name":"v1.0.0","target":{"__typename":"Commit","oid":"abc1234"}},{"name":"mvp-1","target":{"__typename":"Commit","oid":"old"}}]},
+    "milestones":{"nodes":[
+      {"number":2,"title":"1.2","url":"https://github.com/org1/repo1/milestone/2","openIssues":{"totalCount":3},"closedIssues":{"totalCount":2}}
+    ]},
     "vulnerabilityAlerts":{"totalCount":1,"nodes":[{"securityVulnerability":{"severity":"HIGH"}}]},
     "pullRequests":{"totalCount":1,"nodes":[{"isDraft":false,"mergeable":"MERGEABLE","author":{"login":"dependabot[bot]","__typename":"Bot"},"commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"SUCCESS"}}}]}}]}
   }]
@@ -62,6 +65,10 @@ func fixtureServer() *httptest.Server {
 	mux.HandleFunc("/user/orgs", func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, `[{"login":"org1"}]`) })
 	mux.HandleFunc("/graphql", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		if !strings.Contains(string(body), "milestones") {
+			http.Error(w, "missing milestones selection", http.StatusBadRequest)
+			return
+		}
 		if strings.Contains(string(body), "user(login") {
 			_, _ = io.WriteString(w, userRepoGQL)
 			return
@@ -123,6 +130,13 @@ func TestFetchStateMerge(t *testing.T) {
 	if r.LatestTag != "v1.0.0" || r.Undeployed != 0 {
 		t.Errorf("tag/undeployed wrong: tag=%q undeployed=%d (mvp-1 should be ignored)", r.LatestTag, r.Undeployed)
 	}
+	wantMS := model.Milestone{
+		Title: "1.2", Number: 2, OpenIssues: 3, ClosedIssues: 2,
+		URL: "https://github.com/org1/repo1/milestone/2",
+	}
+	if r.NextMilestone == nil || *r.NextMilestone != wantMS {
+		t.Errorf("NextMilestone = %+v, want %+v", r.NextMilestone, wantMS)
+	}
 	if r.PRs.Bot != 1 || r.PRs.Mergeable != 1 || r.PRs.CIGreen != 1 {
 		t.Errorf("PR classification wrong: %+v", r.PRs)
 	}
@@ -135,8 +149,8 @@ func TestFetchStateMerge(t *testing.T) {
 	if r.CodeScan != model.ScanOn || r.CodeScanning != 1 {
 		t.Errorf("code scan = %v count=%d, want on/1", r.CodeScan, r.CodeScanning)
 	}
-	if r.SecretScan != model.ScanOff || r.SecretScanning != 0 {
-		t.Errorf("secret scan = %v count=%d, want off/0", r.SecretScan, r.SecretScanning)
+	if got := r.SecretScan; got != model.ScanOff || r.SecretScanning != 0 {
+		t.Errorf("secret scan = %v count=%d, want off/0", got, r.SecretScanning)
 	}
 	for _, w := range st.Warnings {
 		if w.Feature == "secret-scanning" || w.Feature == "code-scanning" {

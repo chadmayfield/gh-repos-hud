@@ -32,3 +32,22 @@ func TestSemverSelection(t *testing.T) {
 		t.Errorf("mvp-1 should not parse as semver")
 	}
 }
+
+func TestSelectNextMilestone(t *testing.T) {
+	for _, tc := range []struct {
+		nodes []gqlMilestone
+		want  string
+	}{
+		{nil, ""},
+		{[]gqlMilestone{{Title: "Backlog"}}, ""},
+		{[]gqlMilestone{{Title: "Backlog"}, {Title: "1.10"}, {Title: "1.2"}, {Title: "v1.3.0"}}, "1.2"},
+	} {
+		got := selectNextMilestone(tc.nodes)
+		if got == nil && tc.want == "" {
+			continue
+		}
+		if got == nil || got.Title != tc.want {
+			t.Errorf("selectNextMilestone(%v) = %+v, want %q", tc.nodes, got, tc.want)
+		}
+	}
+}

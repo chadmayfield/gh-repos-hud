@@ -1,6 +1,10 @@
 package model
 
-import "testing"
+import (
+	"encoding/json"
+	"maps"
+	"testing"
+)
 
 func TestComputeHealth(t *testing.T) {
 	tests := []struct {
@@ -17,6 +21,7 @@ func TestComputeHealth(t *testing.T) {
 		{"moderate is yellow", Repo{CI: CISuccess, Dependabot: AlertCounts{Moderate: 1}}, HealthYellow},
 		{"secret scan is yellow", Repo{CI: CISuccess, SecretScanning: 1}, HealthYellow},
 		{"clean deployed is green", Repo{CI: CISuccess, LatestTag: "v1", Undeployed: 0}, HealthGreen},
+		{"open milestone issues do not affect health", Repo{CI: CISuccess, LatestTag: "v1", NextMilestone: &Milestone{OpenIssues: 5}}, HealthGreen},
 		{"untagged clean is green", Repo{CI: CISuccess, Untagged: true}, HealthGreen},
 	}
 	for _, tt := range tests {
@@ -39,5 +44,25 @@ func TestUndeployedLabel(t *testing.T) {
 		if got := r.UndeployedLabel(); got != want {
 			t.Errorf("UndeployedLabel(%+v) = %q, want %q", r, got, want)
 		}
+	}
+}
+
+func TestNextMilestoneJSON(t *testing.T) {
+	ms := &Milestone{Title: "v1.2", Number: 4, ClosedIssues: 2, URL: "https://example.com/m/4"}
+	data, err := json.Marshal([]Repo{{}, {NextMilestone: ms}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var repos []map[string]any
+	if err := json.Unmarshal(data, &repos); err != nil {
+		t.Fatal(err)
+	}
+	if _, present := repos[0]["next_milestone"]; present {
+		t.Error("next_milestone should be omitted when absent")
+	}
+	got, _ := repos[1]["next_milestone"].(map[string]any)
+	want := map[string]any{"title": ms.Title, "number": 4.0, "open_issues": 0.0, "closed_issues": 2.0, "url": ms.URL}
+	if !maps.Equal(got, want) {
+		t.Errorf("next_milestone = %v, want %v", got, want)
 	}
 }

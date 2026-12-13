@@ -2,8 +2,9 @@ package ghclient
 
 // repoFields is the per-repository selection set shared by the org and user
 // queries. It fetches, in one round trip: default branch + short SHA + CI
-// rollup, latest release/tags, open Dependabot alerts (with severity), and
-// open PRs (enough to classify bot-vs-human, mergeable, and CI-green).
+// rollup, latest release/tags, open milestones with issue counts, open
+// Dependabot alerts (with severity), and open PRs (enough to classify
+// bot-vs-human, mergeable, and CI-green).
 const repoFields = `
 fragment repoFields on Repository {
   name
@@ -31,6 +32,15 @@ fragment repoFields on Repository {
         ... on Tag { target { oid } }
         ... on Commit { oid }
       }
+    }
+  }
+  milestones(states: OPEN, first: 20) {
+    nodes {
+      number
+      title
+      url
+      openIssues: issues(states: OPEN) { totalCount }
+      closedIssues: issues(states: CLOSED) { totalCount }
     }
   }
   vulnerabilityAlerts(states: OPEN, first: 100) {

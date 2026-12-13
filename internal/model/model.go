@@ -135,6 +135,15 @@ type PRStats struct {
 	Draft     int `json:"draft"`
 }
 
+// Milestone summarizes a repository's next open version milestone.
+type Milestone struct {
+	Title        string `json:"title"`
+	Number       int    `json:"number"`
+	OpenIssues   int    `json:"open_issues"`
+	ClosedIssues int    `json:"closed_issues"`
+	URL          string `json:"url"`
+}
+
 // Repo is one repository's health snapshot.
 type Repo struct {
 	Name          string `json:"name"`
@@ -165,6 +174,8 @@ type Repo struct {
 	// since the latest tag. -1 means ">=1 but exact count not yet resolved".
 	Untagged   bool `json:"untagged"`
 	Undeployed int  `json:"undeployed"`
+
+	NextMilestone *Milestone `json:"next_milestone,omitempty"`
 
 	PRs PRStats `json:"prs"`
 

@@ -1,6 +1,7 @@
 package ghclient
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/chadmayfield/gh-repos-hud/internal/model"
@@ -27,7 +28,8 @@ func demoState() *model.State {
 					{Name: "payments-api", ShortSHA: "9f3a1c7", CI: model.CIFailure, LatestTag: "v2.4.1",
 						Dependabot: model.AlertCounts{Critical: 1, High: 2, Moderate: 1},
 						CodeScan:   model.ScanOn, CodeScanning: 3, SecretScan: model.ScanOn,
-						Undeployed: 4, PRs: model.PRStats{Bot: 2, Human: 1}},
+						Undeployed: 4, NextMilestone: &model.Milestone{Title: "v2.5.0", Number: 3, OpenIssues: 2, ClosedIssues: 5},
+						PRs: model.PRStats{Bot: 2, Human: 1}},
 					// RED: open high-severity alert (CI green otherwise).
 					{Name: "ledger-core", ShortSHA: "1b8d40e", CI: model.CISuccess, LatestTag: "v4.0.0",
 						Dependabot: model.AlertCounts{High: 1},
@@ -43,7 +45,8 @@ func demoState() *model.State {
 						CodeScan: model.ScanOn, SecretScan: model.ScanOff},
 					// GREEN: clean, deployed, scanning on.
 					{Name: "auth-service", ShortSHA: "e51d8b3", CI: model.CISuccess, LatestTag: "v3.1.0",
-						CodeScan: model.ScanOn, SecretScan: model.ScanOn},
+						CodeScan: model.ScanOn, SecretScan: model.ScanOn,
+						NextMilestone: &model.Milestone{Title: "v3.2.0", Number: 4, OpenIssues: 0, ClosedIssues: 3}},
 					// GREEN: untagged is informational, not a problem.
 					{Name: "infra-terraform", ShortSHA: "c9740f2", CI: model.CISuccess, Untagged: true,
 						CodeScan: model.ScanOn, SecretScan: model.ScanOn},
@@ -57,7 +60,8 @@ func demoState() *model.State {
 					{Name: "dashboard-ui", Private: false, ShortSHA: "2d6b119", CI: model.CISuccess, LatestTag: "v0.3.0",
 						Dependabot: model.AlertCounts{Low: 2},
 						CodeScan:   model.ScanOff, SecretScan: model.ScanOn,
-						Undeployed: 2, PRs: model.PRStats{Human: 1}},
+						Undeployed: 2, NextMilestone: &model.Milestone{Title: "v0.4.0", Number: 1, OpenIssues: 3, ClosedIssues: 2},
+						PRs: model.PRStats{Human: 1}},
 					// GREEN: public, secret scanning free + clean.
 					{Name: "cli-helpers", Private: false, ShortSHA: "8e1aa07", CI: model.CISuccess, LatestTag: "v1.2.0",
 						CodeScan: model.ScanOn, SecretScan: model.ScanOn},
@@ -93,6 +97,9 @@ func finalizeRepos(owner string, private bool, repos []model.Repo) []model.Repo 
 		}
 		if r.LatestTag != "" && r.LatestRelease == "" {
 			r.LatestRelease = r.LatestTag
+		}
+		if ms := r.NextMilestone; ms != nil {
+			ms.URL = fmt.Sprintf("%s/milestone/%d", r.URL, ms.Number)
 		}
 		r.DependabotEnabled = true
 		r.PRs.Total = r.PRs.Bot + r.PRs.Human

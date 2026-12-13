@@ -58,6 +58,12 @@ type gqlPR struct {
 	} `json:"commits"`
 }
 
+type gqlMilestone struct {
+	Number                   int
+	Title, URL               string
+	OpenIssues, ClosedIssues struct{ TotalCount int }
+}
+
 type gqlRepoNode struct {
 	Name                          string `json:"name"`
 	URL                           string `json:"url"`
@@ -78,6 +84,9 @@ type gqlRepoNode struct {
 			Target gqlTagTarget `json:"target"`
 		} `json:"nodes"`
 	} `json:"refs"`
+	Milestones struct {
+		Nodes []gqlMilestone `json:"nodes"`
+	} `json:"milestones"`
 	VulnerabilityAlerts struct {
 		TotalCount int `json:"totalCount"`
 		Nodes      []struct {
