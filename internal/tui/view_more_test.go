@@ -7,6 +7,7 @@ import (
 	"testing"
 	"unicode/utf8"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/chadmayfield/gh-repos-hud/internal/ghclient"
@@ -163,7 +164,7 @@ func TestViewDetailNoAlerts(t *testing.T) {
 func TestViewDetailNilData(t *testing.T) {
 	m := newRichModel()
 	m.cursor = 1
-	m, _ = m.openDetail()
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	out := m.View()
 	if !strings.Contains(out, "loading alerts + PRs") {
 		t.Fatalf("loading detail should show loading line:\n%s", out)
@@ -183,7 +184,7 @@ func TestViewDetailNonRepoCursorFallsBack(t *testing.T) {
 func TestViewDetailMilestoneStates(t *testing.T) {
 	m := newRichModel()
 	m.cursor = 1
-	m, _ = m.openDetail()
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	m.detailData = &model.RepoDetail{}
 	if out := m.View(); !strings.Contains(out, "milestone issues unavailable") {
 		t.Fatalf("failed milestone request should be marked unavailable:\n%s", out)

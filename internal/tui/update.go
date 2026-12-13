@@ -24,10 +24,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.clampScroll()
 		if m.detail != nil {
 			// Manual refresh also picks up issue edits that leave counts unchanged.
-			if m.detail == msg.refreshDetail {
-				m.closeDetail()
-			}
-			return m.openDetail()
+			return m.openDetail(m.detail == msg.refreshDetail)
 		}
 		return m, nil
 
@@ -59,7 +56,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		previous := m.selectedRepo()
 		next, cmd := m.handleKey(msg)
 		if next.detail != nil && next.selectedRepo() != previous {
-			return next.openDetail()
+			return next.openDetail(false)
 		}
 		return next, cmd
 	}
@@ -76,7 +73,7 @@ func (m *Model) closeDetail() {
 }
 
 // openDetail also reconciles a visible pane after navigation or a refresh.
-func (m Model) openDetail() (Model, tea.Cmd) {
+func (m Model) openDetail(force bool) (Model, tea.Cmd) {
 	repo := m.selectedRepo()
 	if repo == nil {
 		m.closeDetail()
@@ -91,7 +88,7 @@ func (m Model) openDetail() (Model, tea.Cmd) {
 	if repo.NextMilestone != nil {
 		req.milestone = *repo.NextMilestone
 	}
-	if m.detail != nil && *m.detail == req {
+	if !force && m.detail != nil && *m.detail == req {
 		return m, nil
 	}
 	m.closeDetail()
@@ -180,7 +177,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (Model, tea.Cmd) {
 			m.clampScroll()
 			return m, nil
 		}
-		return m.openDetail()
+		return m.openDetail(false)
 	case "tab":
 		if len(m.rows) > 0 {
 			name := m.state.Owners[m.rows[m.cursor].ownerIdx].Name

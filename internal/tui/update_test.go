@@ -372,7 +372,7 @@ func TestUpdateDetailLoadedMsg(t *testing.T) {
 func TestDetailRefresh(t *testing.T) {
 	m := newRichModel()
 	m.cursor = 1
-	m, _ = m.openDetail()
+	m, _ = send(t, m, tea.KeyMsg{Type: tea.KeyEnter})
 	m, _ = send(t, m, detailLoadedMsg{request: m.detail})
 
 	m, cmd := send(t, m, stateLoadedMsg{state: richState()})
