@@ -3,6 +3,7 @@ package cmd
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -36,7 +37,9 @@ func TestRenderText(t *testing.T) {
 			Repos: []model.Repo{
 				{Name: "api", Private: true, ShortSHA: "abc1234", CI: model.CISuccess, LatestTag: "v1.0.0",
 					Dependabot: model.AlertCounts{High: 1}, CodeScan: model.ScanOn, CodeScanning: 2,
-					SecretScan: model.ScanOff, Health: model.HealthRed, PRs: model.PRStats{Bot: 1, Human: 2}},
+					SecretScan: model.ScanOff, Health: model.HealthRed,
+					NextMilestone: &model.Milestone{Title: "v1.1.0", Number: 2, ClosedIssues: 2},
+					PRs:           model.PRStats{Bot: 1, Human: 2}},
 				{Name: "site", Private: false, ShortSHA: "def5678", CI: model.CINone, Untagged: true,
 					CodeScan: model.ScanUnknown, SecretScan: model.ScanOn, Health: model.HealthGreen},
 			},
@@ -49,8 +52,10 @@ func TestRenderText(t *testing.T) {
 		t.Fatal(err)
 	}
 	out := buf.String()
+	billing := st.Owners[0].Billing
 	for _, want := range []string{
-		"acme", "GHAS: secret=3 code=2", "api", "site (pub)", "v1.0.0",
+		"acme", fmt.Sprintf("GHAS: secret=%d code=%d", billing.SecretProtectionCommitters, billing.CodeSecurityCommitters),
+		"NEXT MS", "api", "site (pub)", "v1.0.0", "v1.1.0 0/2",
 		"off", "untagged", "1 warning(s)", "no GHAS", "rate: REST 4990/5000", "cost 5 pts",
 	} {
 		if !strings.Contains(out, want) {

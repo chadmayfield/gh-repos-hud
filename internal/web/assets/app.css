@@ -15,13 +15,18 @@ h2 { font-size: 1rem; margin: 1.6rem 0 .4rem; border-bottom: 1px solid var(--lin
 .ghas { color: var(--yellow); font-weight: normal; font-size: .85em; }
 .pub { color: var(--bg); background: var(--yellow); font-size: .72em; padding: 0 .3em; border-radius: 3px; vertical-align: middle; }
 /* One table for all orgs + fixed layout => columns align across every org. */
-table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+#content { overflow-x: auto; }
+/* Leave 13rem for the repo after the 62rem of fixed columns. */
+table { border-collapse: collapse; width: 100%; min-width: 75rem; table-layout: fixed; }
 th, td { text-align: left; padding: .2rem .6rem .2rem 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 th { color: var(--muted); font-weight: normal; border-bottom: 1px solid var(--line); }
 td.mono { font-variant-numeric: tabular-nums; }
 td.repo { overflow: hidden; text-overflow: ellipsis; }
-td.repo a { color: var(--fg); text-decoration: none; }
-td.repo a:hover { color: var(--blue); text-decoration: underline; }
+td.repo a, td.ms a { color: var(--fg); text-decoration: none; }
+td.repo a:hover, td.ms a[href]:hover { color: var(--blue); text-decoration: underline; }
+.ms-progress { display: flex; gap: 1ch; }
+.ms-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ms-counts { flex: none; }
 
 /* Fixed column widths (repo column gets the remaining space). */
 col.c-glyph { width: 3rem; }
@@ -31,6 +36,7 @@ col.c-tag   { width: 9rem; }
 col.c-dep   { width: 8rem; }
 col.c-num   { width: 5rem; }
 col.c-undep { width: 7rem; }
+col.c-ms    { width: 10rem; }
 col.c-pr    { width: 5rem; }
 
 /* Org header rows inside the shared table. */
