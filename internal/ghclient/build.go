@@ -140,10 +140,34 @@ func buildRepo(n gqlRepoNode) model.Repo {
 		r.Undeployed = -1 // >=1, exact count resolved lazily via compare
 	}
 
+	r.NextMilestone = selectNextMilestone(n.Milestones.Nodes)
 	r.PRs = classifyPRs(n.PullRequests.TotalCount, n.PullRequests.Nodes)
 	r.CIName = r.CI.String()
 	// Health is rolled up later in fetchOwner, after the scan probes land.
 	return r
+}
+
+// The batched query supplies at most 20 open milestones per repo.
+func selectNextMilestone(nodes []gqlMilestone) *model.Milestone {
+	var bestKey [3]int
+	var best *gqlMilestone
+	for i := range nodes {
+		m := &nodes[i]
+		key, ok := semverKey(m.Title)
+		if ok && (best == nil || semverGreater(bestKey, key)) {
+			bestKey, best = key, m
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return &model.Milestone{
+		Title:        best.Title,
+		Number:       best.Number,
+		OpenIssues:   best.OpenIssues.TotalCount,
+		ClosedIssues: best.ClosedIssues.TotalCount,
+		URL:          best.URL,
+	}
 }
 
 func classifyPRs(total int, nodes []gqlPR) model.PRStats {

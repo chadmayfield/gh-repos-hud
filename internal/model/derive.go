@@ -83,3 +83,8 @@ func itoa(n int) string {
 	}
 	return string(buf[i:])
 }
+
+// IssueCounts formats the milestone's open/closed issue counts.
+func (m Milestone) IssueCounts() string {
+	return itoa(m.OpenIssues) + "/" + itoa(m.ClosedIssues)
+}

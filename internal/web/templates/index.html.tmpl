@@ -28,15 +28,15 @@
       <colgroup>
         <col class="c-glyph"><col class="c-repo"><col class="c-ci"><col class="c-sha">
         <col class="c-tag"><col class="c-dep"><col class="c-num"><col class="c-num">
-        <col class="c-undep"><col class="c-pr">
+        <col class="c-undep"><col class="c-ms"><col class="c-pr">
       </colgroup>
       <thead><tr>
         <th></th><th>repo</th><th>CI</th><th>SHA</th><th>tag</th>
-        <th>dep C/H/M/L</th><th>code</th><th>secret</th><th>undep</th><th>PR b/h</th>
+        <th>dep C/H/M/L</th><th>code</th><th>secret</th><th>undep</th><th>next MS</th><th>PR b/h</th>
       </tr></thead>
       <tbody>
       {{range .Owners}}
-        <tr class="org"><td colspan="10">
+        <tr class="org"><td colspan="11">
           {{.Name}}{{if .IsUser}} <span class="muted">(personal)</span>{{end}}
           {{if .Billing.Known}}{{if or .Billing.SecretProtectionCommitters .Billing.CodeSecurityCommitters}}
             <span class="ghas">GHAS secret={{.Billing.SecretProtectionCommitters}} code={{.Billing.CodeSecurityCommitters}}</span>
@@ -53,6 +53,14 @@
           <td class="mono">{{scan .CodeScan .CodeScanning}}</td>
           <td class="mono">{{scan .SecretScan .SecretScanning}}</td>
           <td>{{.UndeployedLabel}}</td>
+          <td class="mono ms">
+            {{- with .NextMilestone -}}
+              <a class="ms-progress"{{if .URL}} href="{{.URL}}" target="_blank" rel="noopener"{{end}}>
+                <span class="ms-title" title="{{.Title}}">{{.Title}}</span>
+                <span class="ms-counts">{{.IssueCounts}}</span>
+              </a>
+            {{- else -}}-{{- end -}}
+          </td>
           <td class="mono">{{.PRs.Bot}}/{{.PRs.Human}}</td>
         </tr>
         {{end}}

@@ -64,7 +64,7 @@ func renderText(w io.Writer, st *model.State) error {
 		if _, err := fmt.Fprintf(w, "\n%s\n", label); err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintln(tw, "  HEALTH\tREPO\tCI\tSHA\tTAG\tDEP(C/H/M/L)\tCODE\tSECRET\tUNDEP\tPR(bot/hum)"); err != nil {
+		if _, err := fmt.Fprintln(tw, "  HEALTH\tREPO\tCI\tSHA\tTAG\tDEP(C/H/M/L)\tCODE\tSECRET\tUNDEP\tNEXT MS\tPR(bot/hum)"); err != nil {
 			return err
 		}
 		for _, r := range o.Repos {
@@ -72,11 +72,15 @@ func renderText(w io.Writer, st *model.State) error {
 			if !r.Private {
 				name += " (pub)"
 			}
-			if _, err := fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%d/%d/%d/%d\t%s\t%s\t%s\t%d/%d\n",
+			milestone := "-"
+			if ms := r.NextMilestone; ms != nil {
+				milestone = ms.Title + " " + ms.IssueCounts()
+			}
+			if _, err := fmt.Fprintf(tw, "  %s\t%s\t%s\t%s\t%s\t%d/%d/%d/%d\t%s\t%s\t%s\t%s\t%d/%d\n",
 				r.StatusGlyph(), name, r.CI.Short(), r.ShortSHA, tagOrDash(r.LatestTag),
 				r.Dependabot.Critical, r.Dependabot.High, r.Dependabot.Moderate, r.Dependabot.Low,
 				r.CodeScan.Cell(r.CodeScanning), r.SecretScan.Cell(r.SecretScanning),
-				r.UndeployedLabel(), r.PRs.Bot, r.PRs.Human); err != nil {
+				r.UndeployedLabel(), milestone, r.PRs.Bot, r.PRs.Human); err != nil {
 				return err
 			}
 		}
